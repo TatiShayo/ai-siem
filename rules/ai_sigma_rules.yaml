@@ -1,0 +1,61 @@
+# AI-SOC Sigma Detection Ruleset (mapped to MITRE ATLAS & OWASP LLM Top 10)
+rules:
+  - id: AI-SIGMA-001
+    title: Repeated Prompt Injection or Jailbreak Probing
+    level: critical
+    mitre_atlas: AML.T0051
+    logsource:
+      product: promptwall
+    detection:
+      rule_id: [PW-001, PW-002, PW-003, PW-004]
+      threshold: 2
+
+  - id: AI-SIGMA-002
+    title: MCP Tool Poisoning or Rug-Pull Mutation Detected
+    level: critical
+    mitre_atlas: AML.T0010
+    logsource:
+      product: mcp-guard
+    detection:
+      rule_id: [MCP-001, MCP-003]
+      threshold: 1
+
+  - id: AI-SIGMA-003
+    title: MCP Destructive Command, Path Traversal, SQLi, or SSRF Blocked
+    level: critical
+    mitre_atlas: AML.T0048
+    logsource:
+      product: mcp-guard
+    detection:
+      rule_id: [MCP-005, MCP-006, MCP-007, MCP-008]
+      threshold: 1
+
+  - id: AI-SIGMA-004
+    title: Google A2UI v1.0 Catalog Escape, XSS, or Unauthorized Function Call
+    level: critical
+    mitre_atlas: AML.T0051
+    logsource:
+      product: mcp-guard
+    detection:
+      rule_id: [A2UI-005, A2UI-006, A2UI-007]
+      threshold: 1
+
+  - id: AI-SIGMA-005
+    title: LLM Token Budget Circuit Breaker / Model Extraction Spike
+    level: high
+    mitre_atlas: AML.T0029
+    logsource:
+      product: promptwall
+    detection:
+      rule_id: [PW-429]
+      threshold: 1
+
+  - id: AI-SIGMA-006
+    title: Sensitive PII or Secret Egress Intercepted
+    level: medium
+    mitre_atlas: AML.T0024
+    logsource:
+      product: promptwall
+    detection:
+      rule_id: [PW-PII]
+      threshold: 1

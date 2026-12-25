@@ -1,0 +1,5 @@
+[package]
+name = "ai-siem"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency Rust AI-SOC telemetry collector and Sigma detection engine for LLM, MCP, and Google A2UI security logs."

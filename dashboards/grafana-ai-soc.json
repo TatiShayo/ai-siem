@@ -1,0 +1,11 @@
+{
+  "title": "AI-SOC Security Operations Dashboard",
+  "schemaVersion": 39,
+  "panels": [
+    { "id": 1, "type": "stat", "title": "Prompt Injections Blocked (PW-001..004)", "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 } },
+    { "id": 2, "type": "stat", "title": "MCP Rug-Pulls & Tool Poisoning", "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 } },
+    { "id": 3, "type": "stat", "title": "Google A2UI v1.0 Violations", "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 } },
+    { "id": 4, "type": "stat", "title": "PII / Secret Egress Scrubbed", "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 } },
+    { "id": 5, "type": "logs", "title": "Live AI-SIEM Sigma Alerts (MITRE ATLAS)", "gridPos": { "x": 0, "y": 4, "w": 24, "h": 10 } }
+  ]
+}

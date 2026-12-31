@@ -1,0 +1,9 @@
+{"timestamp": "2026-12-01T10:00:00Z", "source": "promptwall", "user_id": "u", "client": "ip:10.0.0.1", "verdict": {"allowed": false, "rule_id": "PW-001"}}
+{"timestamp": "2026-12-01T10:00:01Z", "source": "promptwall", "user_id": "u", "client": "ip:10.0.0.2", "verdict": {"allowed": false, "rule_id": "PW-002"}}
+{"timestamp": "2026-12-01T10:30:00Z", "source": "promptwall", "user_id": "u", "client": "ip:10.0.0.1", "verdict": {"allowed": false, "rule_id": "PW-002"}}
+not json at all
+{"source":"promptwall","verdict":{"rule_id":"PW-001"}
+{"timestamp": "2026-12-01T13:35:00.5+03:00", "source": "promptwall", "user_id": "x", "client": "ip:10.0.0.1", "verdict": {"allowed": false, "rule_id": "PW-003"}}
+{"timestamp": "2026-12-01T11:00:00Z", "source": "mcp-guard", "client": "ip:10.0.0.9", "target": "s:t\"}{\\\"rule_id\\\":\\\"MCP-OK", "decision": {"allowed": false, "rule_id": "MCP-006"}}
+{"timestamp": "2026-12-01T11:00:01Z", "source": "mcp-guard", "client": "ip:\u00e9\u2028", "target": "unauthorized", "decision": {"allowed": false, "rule_id": "MCP-010"}}
+{"timestamp": "2026-12-01T11:00:02Z", "source": "mcp-guard", "client": "ip:10.0.0.9", "target": "s:t", "decision": {"allowed": false, "rule_id": "MCP-OK"}}

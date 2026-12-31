@@ -1,7 +1,7 @@
+// Command ai-siem turns AI security audit logs into alerts.
 package main
 
 import (
-	"bufio"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -26,24 +26,12 @@ func main() {
 		r = f
 	}
 
-	eng := siem.NewEngine(siem.DefaultRules())
-	scanner := bufio.NewScanner(r)
-	events, alertsCount := 0, 0
-
-	for scanner.Scan() {
-		line := scanner.Text()
-		if len(line) == 0 {
-			continue
-		}
-		events++
-		for _, alert := range eng.IngestLine(line) {
-			alertsCount++
-			b, _ := json.Marshal(alert)
-			fmt.Println(string(b))
-		}
+	stats, err := siem.NewEngine(siem.DefaultRules()).Process(r, func(a siem.Alert) {
+		b, _ := json.Marshal(a)
+		fmt.Println(string(b))
+	})
+	if err != nil {
+		log.Fatalf("read error: %v", err)
 	}
-	if err := scanner.Err(); err != nil {
-		log.Fatalf("scan error: %v", err)
-	}
-	fmt.Fprintf(os.Stderr, "ai-siem processed %d events -> %d Sigma alerts fired.\n", events, alertsCount)
+	fmt.Fprintf(os.Stderr, "ai-siem processed %d events -> %d Sigma alerts fired.\n", stats.Events, stats.Alerts)
 }

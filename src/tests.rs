@@ -48,7 +48,8 @@ fn shared_fixture_matches_go_engine() {
             |a| got.push_str(&format!("{}|{}|{}\n", a.sigma_id, a.hit_count, a.entity)),
         )
         .unwrap();
-    assert_eq!(got, include_str!("../testdata/expected_alerts.txt"));
+    let want = include_str!("../testdata/expected_alerts.txt").replace("\r\n", "\n");
+    assert_eq!(got, want);
 }
 
 #[test]
@@ -74,6 +75,20 @@ fn timestamps() {
     assert_eq!(parse_rfc3339("1970-01-01T00:00:00Z"), Some(0));
     assert_eq!(parse_rfc3339("2026-12-01T13:35:00.5+03:00"), Some(1_796_121_300));
     assert_eq!(parse_rfc3339("yesterday"), None);
+    assert_eq!(parse_rfc3339("2026-02-31T00:00:00Z"), None);
+    assert_eq!(parse_rfc3339("2026-01-01T00:00:00+01X00"), None);
+    assert_eq!(parse_rfc3339("2026-01-01T00:00:00+25:00"), None);
+    assert_eq!(parse_rfc3339("2026-01-01T00:00:00.Z"), None);
+}
+
+#[test]
+fn json_numbers_follow_rfc8259() {
+    for bad in ["+1", "01", ".5", "1.", "1e", "1e+", "-01", "-"] {
+        assert_eq!(parse(bad), None, "should reject non-JSON number {bad}");
+    }
+    for good in ["0", "-0", "42", "-3.14", "1e10", "1.5E-2"] {
+        assert_eq!(parse(good), Some(Json::Number), "should accept {good}");
+    }
 }
 
 #[test]

@@ -61,8 +61,9 @@ func TestSharedFixtureMatchesRustEngine(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got.String() != string(want) {
-		t.Fatalf("got:\n%s\nwant:\n%s", got.String(), want)
+	wantStr := strings.ReplaceAll(string(want), "\r\n", "\n")
+	if got.String() != wantStr {
+		t.Fatalf("got:\n%s\nwant:\n%s", got.String(), wantStr)
 	}
 }
 

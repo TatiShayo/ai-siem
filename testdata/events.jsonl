@@ -7,3 +7,8 @@ not json at all
 {"timestamp": "2026-12-01T11:00:00Z", "source": "mcp-guard", "client": "ip:10.0.0.9", "target": "s:t\"}{\\\"rule_id\\\":\\\"MCP-OK", "decision": {"allowed": false, "rule_id": "MCP-006"}}
 {"timestamp": "2026-12-01T11:00:01Z", "source": "mcp-guard", "client": "ip:\u00e9\u2028", "target": "unauthorized", "decision": {"allowed": false, "rule_id": "MCP-010"}}
 {"timestamp": "2026-12-01T11:00:02Z", "source": "mcp-guard", "client": "ip:10.0.0.9", "target": "s:t", "decision": {"allowed": false, "rule_id": "MCP-OK"}}
+{"timestamp": "2026-12-01T11:05:00Z", "source": "promptwall", "client": "ip:10.0.0.7", "decision": null, "verdict": {"rule_id": "PW-429"}}
+{"timestamp": "2026-12-01T11:05:01Z", "source": "mcp-guard", "n": +1, "decision": {"rule_id": "MCP-003"}}
+{"timestamp": "2026-12-01T11:05:02Z", "source": "mcp-guard", "n": 01, "decision": {"rule_id": "MCP-003"}}
+{"timestamp": "2026-12-01T11:05:03Z", "source": "mcp-guard", "n": .5, "decision": {"rule_id": "MCP-003"}}
+{"timestamp": "2026-12-01T11:05:04Z", "source": "mcp-guard", "n": 1., "decision": {"rule_id": "MCP-003"}}

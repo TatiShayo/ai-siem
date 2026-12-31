@@ -95,20 +95,36 @@ fn parse_rfc3339(s: &str) -> Option<i64> {
     }
     let (year, month, day) = (num(0, 4)?, num(5, 2)?, num(8, 2)?);
     let (hour, min, sec) = (num(11, 2)?, num(14, 2)?, num(17, 2)?);
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || min > 59 || sec > 60 {
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let max_day = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return None,
+    };
+    if day < 1 || day > max_day || hour > 23 || min > 59 || sec > 59 {
         return None;
     }
     let mut i = 19;
     if b[i] == b'.' {
         i += 1;
+        let frac_start = i;
         while b.get(i).is_some_and(u8::is_ascii_digit) {
             i += 1;
+        }
+        if i == frac_start {
+            return None;
         }
     }
     let offset = match b.get(i)? {
         b'Z' if b.len() == i + 1 => 0,
-        sign @ (b'+' | b'-') if b.len() == i + 6 => {
-            let o = num(i + 1, 2)? * 3600 + num(i + 4, 2)? * 60;
+        sign @ (b'+' | b'-') if b.len() == i + 6 && b[i + 3] == b':' => {
+            let (oh, om) = (num(i + 1, 2)?, num(i + 4, 2)?);
+            if oh > 23 || om > 59 {
+                return None;
+            }
+            let o = oh * 3600 + om * 60;
             if *sign == b'+' { o } else { -o }
         }
         _ => return None,
@@ -157,9 +173,15 @@ impl SiemEngine {
         let source = text("source");
         let rule_id = event
             .get("decision")
-            .or_else(|| event.get("verdict"))
             .and_then(|v| v.get("rule_id"))
             .and_then(Json::as_str)
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                event
+                    .get("verdict")
+                    .and_then(|v| v.get("rule_id"))
+                    .and_then(Json::as_str)
+            })
             .unwrap_or("");
         if source.is_empty() || rule_id.is_empty() {
             return Vec::new();

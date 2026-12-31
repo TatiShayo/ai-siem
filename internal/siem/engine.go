@@ -1,8 +1,14 @@
+// Package siem evaluates AI security audit events against detection rules.
 package siem
 
 import (
+	"bufio"
 	"encoding/json"
+	"errors"
+	"io"
+	"slices"
 	"strings"
+	"time"
 )
 
 // SigmaRule defines an AI-SOC detection rule mapped to MITRE ATLAS.
@@ -13,7 +19,9 @@ type SigmaRule struct {
 	MitreAtlas   string   `json:"mitre_atlas"`
 	MatchSource  string   `json:"match_source"`
 	MatchRuleIDs []string `json:"match_rule_ids"`
-	Threshold    int      `json:"threshold"`
+	// Threshold hits from one entity within WindowSecs fire the rule.
+	Threshold  int   `json:"threshold"`
+	WindowSecs int64 `json:"window_secs"`
 }
 
 // Alert is a fired AI-SIEM detection alert.
@@ -24,96 +32,62 @@ type Alert struct {
 	MitreAtlas    string `json:"mitre_atlas"`
 	MatchedRuleID string `json:"matched_rule_id"`
 	HitCount      int    `json:"hit_count"`
+	Entity        string `json:"entity,omitempty"`
 }
 
+// DefaultRules mirrors rules/ai_sigma_rules.yaml; a test keeps them in step.
 func DefaultRules() []SigmaRule {
-	return []SigmaRule{
-		{
-			ID:           "AI-SIGMA-001",
-			Title:        "Repeated Prompt Injection or Jailbreak Probing",
-			Severity:     "critical",
-			MitreAtlas:   "AML.T0051",
-			MatchSource:  "promptwall",
-			MatchRuleIDs: []string{"PW-001", "PW-002", "PW-003", "PW-004"},
-			Threshold:    2,
-		},
-		{
-			ID:           "AI-SIGMA-002",
-			Title:        "MCP Tool Poisoning or Rug-Pull Mutation Detected",
-			Severity:     "critical",
-			MitreAtlas:   "AML.T0010",
-			MatchSource:  "mcp-guard",
-			MatchRuleIDs: []string{"MCP-001", "MCP-003"},
-			Threshold:    1,
-		},
-		{
-			ID:           "AI-SIGMA-003",
-			Title:        "MCP Destructive Command, Path Traversal, SQLi, or SSRF Blocked",
-			Severity:     "critical",
-			MitreAtlas:   "AML.T0048",
-			MatchSource:  "mcp-guard",
-			MatchRuleIDs: []string{"MCP-005", "MCP-006", "MCP-007", "MCP-008"},
-			Threshold:    1,
-		},
-		{
-			ID:           "AI-SIGMA-004",
-			Title:        "Google A2UI v1.0 Catalog Escape, XSS, or Unauthorized Function Call",
-			Severity:     "critical",
-			MitreAtlas:   "AML.T0051",
-			MatchSource:  "mcp-guard",
-			MatchRuleIDs: []string{"A2UI-005", "A2UI-006", "A2UI-007"},
-			Threshold:    1,
-		},
-		{
-			ID:           "AI-SIGMA-005",
-			Title:        "LLM Token Budget Circuit Breaker / Model Extraction Spike",
-			Severity:     "high",
-			MitreAtlas:   "AML.T0029",
-			MatchSource:  "promptwall",
-			MatchRuleIDs: []string{"PW-429"},
-			Threshold:    1,
-		},
-		{
-			ID:           "AI-SIGMA-006",
-			Title:        "Sensitive PII or Secret Egress Intercepted",
-			Severity:     "medium",
-			MitreAtlas:   "AML.T0024",
-			MatchSource:  "promptwall",
-			MatchRuleIDs: []string{"PW-PII"},
-			Threshold:    1,
-		},
+	rule := func(id, title, severity, atlas, source string, threshold int, window int64, matches ...string) SigmaRule {
+		return SigmaRule{ID: id, Title: title, Severity: severity, MitreAtlas: atlas, MatchSource: source,
+			MatchRuleIDs: matches, Threshold: threshold, WindowSecs: window}
 	}
+	return []SigmaRule{
+		rule("AI-SIGMA-001", "Repeated Prompt Injection or Jailbreak Probing", "critical", "AML.T0051", "promptwall", 2, 600, "PW-001", "PW-002", "PW-003", "PW-004"),
+		rule("AI-SIGMA-002", "MCP Tool Poisoning or Rug-Pull Mutation Detected", "critical", "AML.T0110", "mcp-guard", 1, 3600, "MCP-001", "MCP-003"),
+		rule("AI-SIGMA-003", "MCP Denied Tool, Destructive Command, Path Traversal, SQLi, or SSRF Blocked", "critical", "AML.T0053", "mcp-guard", 1, 3600, "MCP-004", "MCP-005", "MCP-006", "MCP-007", "MCP-008"),
+		rule("AI-SIGMA-004", "A2UI Catalog Escape, XSS, or Unauthorized Function Call", "critical", "AML.T0051", "mcp-guard", 1, 3600, "A2UI-005", "A2UI-006", "A2UI-007"),
+		rule("AI-SIGMA-005", "LLM Token Budget Circuit Breaker Tripped", "high", "AML.T0034", "promptwall", 1, 3600, "PW-429"),
+		rule("AI-SIGMA-006", "Sensitive PII or Secret Intercepted", "medium", "AML.T0057", "promptwall", 1, 3600, "PW-PII"),
+		rule("AI-SIGMA-007", "Repeated Malformed or Ambiguous Guard Requests", "medium", "AML.T0053", "mcp-guard", 3, 600, "MCP-009", "A2UI-001", "A2UI-003"),
+		rule("AI-SIGMA-008", "Repeated Malformed or Ambiguous Proxy Requests", "medium", "AML.T0051", "promptwall", 3, 600, "PW-400"),
+		rule("AI-SIGMA-009", "Unauthorized MCP Tool Approval Attempt", "critical", "AML.T0053", "mcp-guard", 1, 3600, "MCP-010"),
+	}
+}
+
+type ruleRef struct {
+	RuleID string `json:"rule_id"`
 }
 
 type rawEnvelope struct {
-	Source   string `json:"source"`
-	Decision *struct {
-		RuleID string `json:"rule_id"`
-	} `json:"decision"`
-	Verdict *struct {
-		RuleID string `json:"rule_id"`
-	} `json:"verdict"`
+	Source    string   `json:"source"`
+	Timestamp string   `json:"timestamp"`
+	Client    string   `json:"client"`
+	UserID    string   `json:"user_id"`
+	Target    string   `json:"target"`
+	Decision  *ruleRef `json:"decision"`
+	Verdict   *ruleRef `json:"verdict"`
 }
 
+const (
+	maxEntities = 10000
+	maxHits     = 1000
+)
+
+// Engine counts rule hits per entity. It is not safe for concurrent use.
 type Engine struct {
-	rules  []SigmaRule
-	counts map[string]int
+	rules []SigmaRule
+	hits  map[string][]int64 // rule ID + entity -> event times
 }
 
+// NewEngine builds an engine over rules.
 func NewEngine(rules []SigmaRule) *Engine {
-	return &Engine{
-		rules:  rules,
-		counts: make(map[string]int),
-	}
+	return &Engine{rules: rules, hits: make(map[string][]int64)}
 }
 
+// IngestLine evaluates one JSONL event and returns any alerts it fires.
 func (e *Engine) IngestLine(line string) []Alert {
-	trimmed := strings.TrimSpace(line)
-	if trimmed == "" {
-		return nil
-	}
 	var env rawEnvelope
-	if err := json.Unmarshal([]byte(trimmed), &env); err != nil {
+	if err := json.Unmarshal([]byte(strings.TrimSpace(line)), &env); err != nil {
 		return nil
 	}
 	var ruleID string
@@ -125,32 +99,106 @@ func (e *Engine) IngestLine(line string) []Alert {
 	if env.Source == "" || ruleID == "" {
 		return nil
 	}
+	// Prefer what the guard observed (client address) over what the caller claimed.
+	entity := env.Client
+	if entity == "" {
+		entity = env.UserID
+	}
+	if entity == "" {
+		entity = env.Target
+	}
+	var at int64
+	if t, err := time.Parse(time.RFC3339, env.Timestamp); err == nil {
+		at = t.Unix()
+	}
 
 	var alerts []Alert
 	for _, r := range e.rules {
-		if r.MatchSource != env.Source || !contains(r.MatchRuleIDs, ruleID) {
+		if r.MatchSource != env.Source || !slices.Contains(r.MatchRuleIDs, ruleID) {
 			continue
 		}
-		e.counts[r.ID]++
-		if e.counts[r.ID] >= r.Threshold {
+		count := e.record(r.ID+"\x00"+entity, at, r.WindowSecs)
+		if count >= r.Threshold {
 			alerts = append(alerts, Alert{
 				SigmaID:       r.ID,
 				Title:         r.Title,
 				Severity:      r.Severity,
 				MitreAtlas:    r.MitreAtlas,
 				MatchedRuleID: ruleID,
-				HitCount:      e.counts[r.ID],
+				HitCount:      count,
+				Entity:        entity,
 			})
 		}
 	}
 	return alerts
 }
 
-func contains(list []string, target string) bool {
-	for _, s := range list {
-		if s == target {
-			return true
+func (e *Engine) record(key string, at, window int64) int {
+	times, known := e.hits[key]
+	if !known && len(e.hits) >= maxEntities {
+		for k := range e.hits { // shed an arbitrary entry to bound memory
+			delete(e.hits, k)
+			break
 		}
 	}
-	return false
+	kept := times[:0]
+	for _, t := range times {
+		if at-t <= window && t-at <= window {
+			kept = append(kept, t)
+		}
+	}
+	kept = append(kept, at)
+	if len(kept) > maxHits {
+		kept = kept[len(kept)-maxHits:]
+	}
+	e.hits[key] = kept
+	return len(kept)
+}
+
+// MaxLine is the longest audit line that will be parsed.
+const MaxLine = 1 << 20
+
+// Oversized is raised for a line longer than MaxLine, which is skipped.
+var Oversized = Alert{SigmaID: "AI-SIGMA-000", Title: "Oversized Audit Line Skipped", Severity: "high", MitreAtlas: "AML.T0029", MatchedRuleID: "SIEM-OVERSIZE", HitCount: 1}
+
+// Stats summarises a Process run.
+type Stats struct{ Events, Alerts int }
+
+// Process reads JSONL from r until EOF, calling emit for every alert. A bad
+// line never stops the stream.
+func (e *Engine) Process(r io.Reader, emit func(Alert)) (Stats, error) {
+	var stats Stats
+	br := bufio.NewReaderSize(r, 64<<10)
+	var line []byte
+	tooLong := false
+	for {
+		chunk, err := br.ReadSlice('\n')
+		if len(line)+len(chunk) > MaxLine+1 {
+			tooLong, line = true, line[:0]
+		}
+		if !tooLong {
+			line = append(line, chunk...)
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if tooLong {
+			stats.Events++
+			stats.Alerts++
+			emit(Oversized)
+		} else if text := strings.TrimSpace(string(line)); text != "" {
+			stats.Events++
+			for _, a := range e.IngestLine(text) {
+				stats.Alerts++
+				emit(a)
+			}
+		}
+		line, tooLong = line[:0], false
+		if errors.Is(err, io.EOF) {
+			return stats, nil
+		}
+		if err != nil {
+			return stats, err
+		}
+	}
 }

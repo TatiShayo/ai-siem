@@ -1,40 +1,39 @@
 use std::env;
 use std::fs::File;
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Write};
+use std::process::ExitCode;
 
 use ai_siem::{default_rules, SiemEngine};
 
-fn main() {
-    let args: Vec<String> = env::args().collect();
-    let mut engine = SiemEngine::new(default_rules());
-    let mut total_events = 0usize;
-    let mut total_alerts = 0usize;
-
-    let reader: Box<dyn BufRead> = if args.len() >= 3 && args[1] == "--input" {
-        let f = File::open(&args[2]).expect("failed to open audit log file");
-        Box::new(BufReader::new(f))
-    } else {
-        Box::new(BufReader::new(io::stdin()))
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let reader: Box<dyn BufRead> = match args.as_slice() {
+        [] => Box::new(BufReader::new(io::stdin())),
+        [flag, path] if flag == "--input" => match File::open(path) {
+            Ok(f) => Box::new(BufReader::new(f)),
+            Err(e) => {
+                eprintln!("open input: {e}");
+                return ExitCode::FAILURE;
+            }
+        },
+        _ => {
+            eprintln!("usage: ai-siem [--input FILE]");
+            return ExitCode::from(2);
+        }
     };
 
-    for line in reader.lines().map_while(Result::ok) {
-        if line.trim().is_empty() {
-            continue;
+    let mut out = io::stdout().lock();
+    let result = SiemEngine::new(default_rules()).process(reader, |alert| {
+        let _ = writeln!(out, "{}", alert.to_json());
+    });
+    match result {
+        Ok(stats) => {
+            eprintln!("ai-siem processed {} events -> {} alerts fired.", stats.events, stats.alerts);
+            ExitCode::SUCCESS
         }
-        total_events += 1;
-        for alert in engine.ingest_line(&line) {
-            total_alerts += 1;
-            println!(
-                "{{\"sigma_id\":\"{}\",\"severity\":\"{}\",\"mitre_atlas\":\"{}\",\"matched_rule_id\":\"{}\",\"hit_count\":{},\"title\":\"{}\"}}",
-                alert.sigma_id,
-                alert.severity,
-                alert.mitre_atlas,
-                alert.matched_rule_id,
-                alert.hit_count,
-                alert.title
-            );
+        Err(e) => {
+            eprintln!("read error: {e}");
+            ExitCode::FAILURE
         }
     }
-
-    eprintln!("ai-siem processed {} events -> {} alerts fired.", total_events, total_alerts);
 }

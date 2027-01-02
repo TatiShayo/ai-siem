@@ -22,9 +22,48 @@ jobs:
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
+      - name: Go Benchmarks and Fuzz Smoke
+        if: matrix.go == 'stable'
+        shell: bash
+        run: |
+          EVAL_OUT=$(go test -v -run TestThroughputAndLatencyReport ./internal/siem)
+          echo "$EVAL_OUT"
+          BENCH_OUT=$(go test -run='^$' -bench=. -benchmem -benchtime=500ms ./...)
+          echo "$BENCH_OUT"
+          go test -run='^$' -fuzz=FuzzIngestLine -fuzztime=3s ./internal/siem
+          {
+            echo "## ai-siem Go Benchmark Summary"
+            echo ""
+            echo "$EVAL_OUT" | grep -E '^SIEM_GO_BENCH\|' | awk -F'|' '{
+              for (i=2; i<=NF; i++) { split($i, kv, "="); m[kv[1]] = kv[2] }
+              printf "| Engine | Events | Alerts | Elapsed (ms) | Throughput (events/sec) | p50 (µs) | p95 (µs) | p99 (µs) |\n"
+              printf "|---|---|---|---|---|---|---|---|\n"
+              printf "| Go SIEM | %s | %s | %s | %s | %s | %s | %s |\n", m["events"], m["alerts"], m["elapsed_ms"], m["events_sec"], m["p50_us"], m["p95_us"], m["p99_us"]
+            }'
+            echo ""
+            echo "### Go Microbenchmarks (\`go test -bench=. -benchmem\`)"
+            echo '```text'
+            echo "$BENCH_OUT"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
   rust:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --locked
       - run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Rust Release Throughput Benchmark
+        shell: bash
+        run: |
+          RUST_OUT=$(cargo test --release --locked --test benchmark -- --nocapture)
+          echo "$RUST_OUT"
+          {
+            echo "## ai-siem Rust Benchmark Summary"
+            echo ""
+            echo "$RUST_OUT" | grep -E '^SIEM_RUST_BENCH\|' | awk -F'|' '{
+              for (i=2; i<=NF; i++) { split($i, kv, "="); m[kv[1]] = kv[2] }
+              printf "| Engine | Events | Alerts | Elapsed (ms) | Throughput (events/sec) | p50 (µs) | p95 (µs) | p99 (µs) |\n"
+              printf "|---|---|---|---|---|---|---|---|\n"
+              printf "| Rust SIEM (--release) | %s | %s | %s | %s | %s | %s | %s |\n", m["events"], m["alerts"], m["elapsed_ms"], m["events_sec"], m["p50_us"], m["p95_us"], m["p99_us"]
+            }'
+          } >> "$GITHUB_STEP_SUMMARY"

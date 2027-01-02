@@ -74,9 +74,10 @@ pub fn default_rules() -> Vec<SigmaRule> {
         rule("AI-SIGMA-004", "A2UI Catalog Escape, XSS, or Unauthorized Function Call", "critical", "AML.T0051", "mcp-guard", 1, 3600, &["A2UI-005", "A2UI-006", "A2UI-007"]),
         rule("AI-SIGMA-005", "LLM Token Budget Circuit Breaker Tripped", "high", "AML.T0034", "promptwall", 1, 3600, &["PW-429"]),
         rule("AI-SIGMA-006", "Sensitive PII or Secret Intercepted", "medium", "AML.T0057", "promptwall", 1, 3600, &["PW-PII"]),
-        rule("AI-SIGMA-007", "Repeated Malformed or Ambiguous Guard Requests", "medium", "AML.T0053", "mcp-guard", 3, 600, &["MCP-009", "A2UI-001", "A2UI-003"]),
+        rule("AI-SIGMA-007", "Repeated Malformed or Ambiguous Guard Requests", "medium", "AML.T0053", "mcp-guard", 3, 600, &["MCP-009", "A2UI-001", "A2UI-002", "A2UI-003"]),
         rule("AI-SIGMA-008", "Repeated Malformed or Ambiguous Proxy Requests", "medium", "AML.T0051", "promptwall", 3, 600, &["PW-400"]),
         rule("AI-SIGMA-009", "Unauthorized MCP Tool Approval Attempt", "critical", "AML.T0053", "mcp-guard", 1, 3600, &["MCP-010"]),
+        rule("AI-SIGMA-010", "Unapproved MCP Tool Quarantine or A2UI Component DoS", "high", "AML.T0029", "mcp-guard", 1, 3600, &["MCP-002", "A2UI-004"]),
     ]
 }
 
@@ -206,7 +207,8 @@ impl SiemEngine {
                 }
             }
             let times = self.hits.entry(key).or_default();
-            times.retain(|t| (at - t).abs() <= rule.window_secs);
+            let window = rule.window_secs.unsigned_abs();
+            times.retain(|t| at.abs_diff(*t) <= window);
             times.push(at);
             if times.len() > MAX_HITS {
                 times.remove(0);

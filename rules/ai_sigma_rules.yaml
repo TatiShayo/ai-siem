@@ -74,7 +74,7 @@ rules:
     logsource:
       product: mcp-guard
     detection:
-      rule_id: [MCP-009, A2UI-001, A2UI-003]
+      rule_id: [MCP-009, A2UI-001, A2UI-002, A2UI-003]
       threshold: 3
       window_seconds: 600
 
@@ -97,5 +97,16 @@ rules:
       product: mcp-guard
     detection:
       rule_id: [MCP-010]
+      threshold: 1
+      window_seconds: 3600
+
+  - id: AI-SIGMA-010
+    title: Unapproved MCP Tool Quarantine or A2UI Component DoS
+    level: high
+    mitre_atlas: AML.T0029
+    logsource:
+      product: mcp-guard
+    detection:
+      rule_id: [MCP-002, A2UI-004]
       threshold: 1
       window_seconds: 3600

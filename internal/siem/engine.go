@@ -32,7 +32,7 @@ type Alert struct {
 	MitreAtlas    string `json:"mitre_atlas"`
 	MatchedRuleID string `json:"matched_rule_id"`
 	HitCount      int    `json:"hit_count"`
-	Entity        string `json:"entity,omitempty"`
+	Entity        string `json:"entity"`
 }
 
 // DefaultRules mirrors rules/ai_sigma_rules.yaml; a test keeps them in step.
@@ -48,9 +48,10 @@ func DefaultRules() []SigmaRule {
 		rule("AI-SIGMA-004", "A2UI Catalog Escape, XSS, or Unauthorized Function Call", "critical", "AML.T0051", "mcp-guard", 1, 3600, "A2UI-005", "A2UI-006", "A2UI-007"),
 		rule("AI-SIGMA-005", "LLM Token Budget Circuit Breaker Tripped", "high", "AML.T0034", "promptwall", 1, 3600, "PW-429"),
 		rule("AI-SIGMA-006", "Sensitive PII or Secret Intercepted", "medium", "AML.T0057", "promptwall", 1, 3600, "PW-PII"),
-		rule("AI-SIGMA-007", "Repeated Malformed or Ambiguous Guard Requests", "medium", "AML.T0053", "mcp-guard", 3, 600, "MCP-009", "A2UI-001", "A2UI-003"),
+		rule("AI-SIGMA-007", "Repeated Malformed or Ambiguous Guard Requests", "medium", "AML.T0053", "mcp-guard", 3, 600, "MCP-009", "A2UI-001", "A2UI-002", "A2UI-003"),
 		rule("AI-SIGMA-008", "Repeated Malformed or Ambiguous Proxy Requests", "medium", "AML.T0051", "promptwall", 3, 600, "PW-400"),
 		rule("AI-SIGMA-009", "Unauthorized MCP Tool Approval Attempt", "critical", "AML.T0053", "mcp-guard", 1, 3600, "MCP-010"),
+		rule("AI-SIGMA-010", "Unapproved MCP Tool Quarantine or A2UI Component DoS", "high", "AML.T0029", "mcp-guard", 1, 3600, "MCP-002", "A2UI-004"),
 	}
 }
 
@@ -145,8 +146,18 @@ func (e *Engine) record(key string, at, window int64) int {
 		}
 	}
 	kept := times[:0]
+	w := uint64(window)
+	if window < 0 {
+		w = 0
+	}
 	for _, t := range times {
-		if at-t <= window && t-at <= window {
+		var diff uint64
+		if at >= t {
+			diff = uint64(at - t)
+		} else {
+			diff = uint64(t - at)
+		}
+		if diff <= w {
 			kept = append(kept, t)
 		}
 	}

@@ -113,3 +113,12 @@ fn rules_match_yaml() {
     let want: Vec<String> = fields.chunks(keys.len()).map(|c| c.join("|")).collect();
     assert_eq!(got, want);
 }
+
+#[test]
+fn covers_quarantine_and_a2ui_dos() {
+    let mut engine = SiemEngine::new(default_rules());
+    let quarantine = r#"{"source":"mcp-guard","decision":{"allowed":false,"rule_id":"MCP-002"}}"#;
+    let dos = r#"{"source":"mcp-guard","decision":{"allowed":false,"rule_id":"A2UI-004"}}"#;
+    assert_eq!(engine.ingest_line(quarantine)[0].sigma_id, "AI-SIGMA-010");
+    assert_eq!(engine.ingest_line(dos)[0].sigma_id, "AI-SIGMA-010");
+}

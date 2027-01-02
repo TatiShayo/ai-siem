@@ -1,6 +1,7 @@
 package siem_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
@@ -104,5 +105,25 @@ func TestRulesMatchYAML(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("code and YAML differ:\n%v\n%v", got, want)
+	}
+}
+
+func TestCoversQuarantineAndA2UIDoSAndEntityJSONParity(t *testing.T) {
+	eng := siem.NewEngine(siem.DefaultRules())
+	quarantine := `{"source":"mcp-guard","decision":{"allowed":false,"rule_id":"MCP-002"}}`
+	dos := `{"source":"mcp-guard","decision":{"allowed":false,"rule_id":"A2UI-004"}}`
+	if alerts := eng.IngestLine(quarantine); len(alerts) != 1 || alerts[0].SigmaID != "AI-SIGMA-010" {
+		t.Fatalf("expected AI-SIGMA-010 for MCP-002, got %+v", alerts)
+	}
+	if alerts := eng.IngestLine(dos); len(alerts) != 1 || alerts[0].SigmaID != "AI-SIGMA-010" {
+		t.Fatalf("expected AI-SIGMA-010 for A2UI-004, got %+v", alerts)
+	}
+	// Go JSON must emit "entity":"" even when empty, matching Rust Alert::to_json.
+	b, err := json.Marshal(siem.Oversized)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"entity":""`) {
+		t.Fatalf("expected empty entity field in JSON for Rust parity, got %s", b)
 	}
 }

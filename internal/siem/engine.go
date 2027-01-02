@@ -86,7 +86,12 @@ func nestedRuleID(m map[string]any, key string) string {
 // IngestLine evaluates one JSONL event and returns any alerts it fires.
 func (e *Engine) IngestLine(line string) []Alert {
 	var raw map[string]any
-	if err := json.Unmarshal([]byte(strings.TrimSpace(line)), &raw); err != nil || raw == nil {
+	dec := json.NewDecoder(strings.NewReader(strings.TrimSpace(line)))
+	dec.UseNumber()
+	if err := dec.Decode(&raw); err != nil || raw == nil {
+		return nil
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		return nil
 	}
 	source := mapString(raw, "source")

@@ -13,3 +13,5 @@ not json at all
 {"timestamp": "2026-12-01T11:05:03Z", "source": "mcp-guard", "n": .5, "decision": {"rule_id": "MCP-003"}}
 {"timestamp": "2026-12-01T11:05:04Z", "source": "mcp-guard", "n": 1., "decision": {"rule_id": "MCP-003"}}
 {"timestamp": "2026-12-01T11:06:00Z", "Source": "mcp-guard", "Client": "ip:10.0.0.8", "Decision": {"Rule_ID": "MCP-003"}}
+{"timestamp": "2026-12-01T11:06:01Z", "source": "mcp-guard", "client": "ip:10.0.0.11", "n": 1e999, "decision": {"rule_id": "MCP-003"}}
+{"timestamp": "2026-12-01T11:06:02Z", "source": "mcp-guard", "client": "ip:10.0.0.12", "decision": {"rule_id": "MCP-003"}} {}

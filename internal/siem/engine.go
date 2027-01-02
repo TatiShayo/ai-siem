@@ -54,20 +54,6 @@ func DefaultRules() []SigmaRule {
 	}
 }
 
-type ruleRef struct {
-	RuleID string `json:"rule_id"`
-}
-
-type rawEnvelope struct {
-	Source    string   `json:"source"`
-	Timestamp string   `json:"timestamp"`
-	Client    string   `json:"client"`
-	UserID    string   `json:"user_id"`
-	Target    string   `json:"target"`
-	Decision  *ruleRef `json:"decision"`
-	Verdict   *ruleRef `json:"verdict"`
-}
-
 const (
 	maxEntities = 10000
 	maxHits     = 1000
@@ -84,37 +70,54 @@ func NewEngine(rules []SigmaRule) *Engine {
 	return &Engine{rules: rules, hits: make(map[string][]int64)}
 }
 
+func mapString(m map[string]any, key string) string {
+	s, _ := m[key].(string)
+	return s
+}
+
+func nestedRuleID(m map[string]any, key string) string {
+	sub, _ := m[key].(map[string]any)
+	if sub == nil {
+		return ""
+	}
+	return mapString(sub, "rule_id")
+}
+
 // IngestLine evaluates one JSONL event and returns any alerts it fires.
 func (e *Engine) IngestLine(line string) []Alert {
-	var env rawEnvelope
-	if err := json.Unmarshal([]byte(strings.TrimSpace(line)), &env); err != nil {
+	var raw map[string]any
+	dec := json.NewDecoder(strings.NewReader(strings.TrimSpace(line)))
+	dec.UseNumber()
+	if err := dec.Decode(&raw); err != nil || raw == nil {
 		return nil
 	}
-	var ruleID string
-	if env.Decision != nil {
-		ruleID = env.Decision.RuleID
-	} else if env.Verdict != nil {
-		ruleID = env.Verdict.RuleID
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return nil
 	}
-	if env.Source == "" || ruleID == "" {
+	source := mapString(raw, "source")
+	ruleID := nestedRuleID(raw, "decision")
+	if ruleID == "" {
+		ruleID = nestedRuleID(raw, "verdict")
+	}
+	if source == "" || ruleID == "" {
 		return nil
 	}
 	// Prefer what the guard observed (client address) over what the caller claimed.
-	entity := env.Client
+	entity := mapString(raw, "client")
 	if entity == "" {
-		entity = env.UserID
+		entity = mapString(raw, "user_id")
 	}
 	if entity == "" {
-		entity = env.Target
+		entity = mapString(raw, "target")
 	}
 	var at int64
-	if t, err := time.Parse(time.RFC3339, env.Timestamp); err == nil {
+	if t, err := time.Parse(time.RFC3339, mapString(raw, "timestamp")); err == nil {
 		at = t.Unix()
 	}
 
 	var alerts []Alert
 	for _, r := range e.rules {
-		if r.MatchSource != env.Source || !slices.Contains(r.MatchRuleIDs, ruleID) {
+		if r.MatchSource != source || !slices.Contains(r.MatchRuleIDs, ruleID) {
 			continue
 		}
 		count := e.record(r.ID+"\x00"+entity, at, r.WindowSecs)
